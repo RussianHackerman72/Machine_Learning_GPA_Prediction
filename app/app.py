@@ -704,6 +704,10 @@ elif menu == "📊 EDA Dashboard":
 # =====================
 elif menu == "🧠 Prediction":
 
+    from Utils.simulator import simulate_change
+    from Utils.predictor import predict_students
+    import altair as alt
+
     st.title("🧠 Student Score Prediction")
 
     st.markdown("Fill in student profile below:")
@@ -730,7 +734,16 @@ elif menu == "🧠 Prediction":
 
     st.markdown('<div style="border-top: 1px solid rgba(255,255,255,0.08); margin: 24px 0;"></div>', unsafe_allow_html=True)
 
-    plans = None
+    # ── session state setup ────────────────────────────────────────────────
+    # Anything nested inside "if st.button(...)" only renders on the single
+    # rerun triggered by the click itself. The instant you touch a widget
+    # living inside that same block (a tab, a slider), Streamlit reruns the
+    # script, the button condition goes back to False, and the whole section
+    # disappears. Stashing the result in session_state keeps it alive across
+    # every later interaction, while the button still only fires on click.
+    if "pred_done" not in st.session_state:
+        st.session_state.pred_done = False
+
     if st.button("🔮 Predict My Grade"):
 
         student = {
@@ -753,13 +766,19 @@ elif menu == "🧠 Prediction":
             "Family_Income_Level": "Medium"
         }
 
-        report = generate_student_report(student)
+        st.session_state.pred_student = student
+        st.session_state.pred_report = generate_student_report(student)
+        st.session_state.pred_done = True
 
+    if st.session_state.pred_done:
+
+        student = st.session_state.pred_student
+        report = st.session_state.pred_report
         prediction = report["Prediction"]
+        plans = report["Improvement Plans"]
 
         score = prediction["score"]
         category = prediction["category"]
-        # plans = report["Improvement Plans"]
 
         st.markdown("## 🎯 Prediction Result")
 
@@ -770,22 +789,18 @@ elif menu == "🧠 Prediction":
                 label="Predicted Score",
                 value=f"{score:.2f}"
             )
-            
 
         with col2:
             if score >= 80:
                 st.success(category)
-
             elif score >= 60:
-                    st.warning(category)
-
+                st.warning(category)
             else:
                 st.error(category)
 
         st.markdown('<div style="border-top: 1px solid rgba(255,255,255,0.08); margin: 24px 0;"></div>', unsafe_allow_html=True)
 
         st.subheader("💪 Strengths")
-
         if prediction["strengths"]:
             for item in prediction["strengths"]:
                 st.success(item)
@@ -793,7 +808,6 @@ elif menu == "🧠 Prediction":
             st.info("No significant strengths detected.")
 
         st.subheader("⚠️ Weaknesses")
-
         if prediction["weaknesses"]:
             for item in prediction["weaknesses"]:
                 st.warning(item)
@@ -801,7 +815,6 @@ elif menu == "🧠 Prediction":
             st.success("No major weaknesses detected.")
 
         st.subheader("💡 Recommendations")
-
         if prediction["recommendations"]:
             for item in prediction["recommendations"]:
                 st.info(item)
@@ -810,94 +823,157 @@ elif menu == "🧠 Prediction":
 
         st.markdown('<div style="border-top: 1px solid rgba(255,255,255,0.08); margin: 24px 0;"></div>', unsafe_allow_html=True)
 
+        # ── IMPROVEMENT PLANS — now as tabs instead of expanders ────────────
         st.subheader("🚀 Improvement Plans")
 
-        plans = report["Improvement Plans"]
+        tab_icons = ["🌱", "🌿", "🌳"]  # small → big commitment, matches the growth theme
+        tab_labels = [f"{icon} {plan['plan']}" for icon, plan in zip(tab_icons, plans)]
+        plan_tabs = st.tabs(tab_labels)
 
-        for plan in plans:
+        for tab, plan in zip(plan_tabs, plans):
+            with tab:
+                m1, m2, m3 = st.columns(3)
+                with m1:
+                    st.metric("Current Score", f"{plan['current_score']}")
+                with m2:
+                    st.metric("Improved Score", f"{plan['improved_score']}", delta=f"+{plan['gain']}")
+                with m3:
+                    st.metric("Potential Gain", f"+{plan['gain']}")
 
-            with st.expander(
-            f"{plan['plan']} Plan (+{plan['gain']} Score)"
-            ):
-
-                st.write(
-                    f"Current Score : {plan['current_score']}"
-                )
-
-                st.write(
-                    f"Improved Score : {plan['improved_score']}"
-                )
-
-                st.write(
-                    f"Potential Gain : +{plan['gain']}"
-                )
-
-                st.markdown("### Suggested Changes")
-
-                for change in plan["changes"]:
-                    st.write(f"✅ {change}")
-
-    # =====================
-    # SCORE IMPROVEMENT CHART
-    # =====================
-
-    # =====================
-# SCORE IMPROVEMENT METRICS
-# =====================
-
-    if plans is not None:
+                st.markdown("##### Suggested Changes")
+                if plan["changes"]:
+                    for change in plan["changes"]:
+                        st.write(f"✅ {change}")
+                else:
+                    st.info("This profile is already at or above target for every factor in this plan.")
 
         st.markdown('<div style="border-top: 1px solid rgba(255,255,255,0.08); margin: 24px 0;"></div>', unsafe_allow_html=True)
+
+        # ── SCORE IMPROVEMENT PROJECTION — line chart, auto-scaled ──────────
         st.subheader("📈 Score Improvement Projection")
 
-        col1, col2, col3 = st.columns(3)
+        g1, g2, g3 = st.columns(3)
+        with g1:
+            st.metric("Conservative Gain", f"+{plans[0]['gain']}")
+        with g2:
+            st.metric("Moderate Gain", f"+{plans[1]['gain']}")
+        with g3:
+            st.metric("Ambitious Gain", f"+{plans[2]['gain']}")
 
-        with col1:
-            st.metric(
-                "Conservative Gain",
-                f"+{plans[0]['gain']}"
-            )
+        plan_order = ["Current", "Conservative", "Moderate", "Ambitious"]
+        chart_scores = [
+            plans[0]["current_score"],
+            plans[0]["improved_score"],
+            plans[1]["improved_score"],
+            plans[2]["improved_score"],
+        ]
+        chart_df = pd.DataFrame({"Plan": plan_order, "Score": chart_scores})
 
-        with col2:
-            st.metric(
-                "Moderate Gain",
-                f"+{plans[1]['gain']}"
-            )
+        # Auto-scale the y-axis around the actual score range so small gains
+        # for already-high scorers are still visible, instead of looking
+        # flat against a fixed 0–100 axis. Exact values stay labeled on the
+        # chart and in the tooltip, so the zoom never misrepresents the data.
+        y_min, y_max = min(chart_scores), max(chart_scores)
+        span = y_max - y_min
+        pad = max(span * 0.4, 2.5)
+        domain_min = max(0, y_min - pad)
+        domain_max = min(100, y_max + pad)
+        if domain_max - domain_min < 5:
+            mid = (domain_max + domain_min) / 2
+            domain_min, domain_max = max(0, mid - 5), min(100, mid + 5)
+        y_scale = alt.Scale(domain=[domain_min, domain_max])
 
-        with col3:
-            st.metric(
-                "Ambitious Gain",
-                f"+{plans[2]['gain']}"
-            )
+        baseline = alt.Chart(pd.DataFrame({"y": [chart_scores[0]]})).mark_rule(
+            strokeDash=[4, 4], color="#ffffff50", strokeWidth=1
+        ).encode(y=alt.Y("y:Q", scale=y_scale))
 
-    # =====================
-    # BAR CHART
-    # =====================
-
-        chart_df = pd.DataFrame({
-            "Plan": [
-            "Current",
-                "Conservative",
-                "Moderate",
-                "Ambitious"
-            ],
-        
-            "Score": [
-                plans[0]["current_score"],
-                plans[0]["improved_score"],
-                plans[1]["improved_score"],
-                plans[2]["improved_score"]
-            ]
-        })
-
-        st.bar_chart(
-            chart_df.set_index("Plan")
+        line = alt.Chart(chart_df).mark_line(
+            color="#34d399", strokeWidth=3
+        ).encode(
+            x=alt.X("Plan:N", sort=plan_order, title=None,
+                    axis=alt.Axis(labelColor="#cbd5e1", domainColor="#33415580", tickColor="#33415580")),
+            y=alt.Y("Score:Q", title="Predicted Score", scale=y_scale,
+                    axis=alt.Axis(labelColor="#cbd5e1", titleColor="#cbd5e1", gridColor="#ffffff14",
+                                   domainColor="#33415580", tickColor="#33415580")),
         )
+
+        points = alt.Chart(chart_df).mark_circle(size=120, color="#60a5fa").encode(
+            x=alt.X("Plan:N", sort=plan_order),
+            y=alt.Y("Score:Q", scale=y_scale),
+            tooltip=[alt.Tooltip("Plan:N", title="Plan"),
+                     alt.Tooltip("Score:Q", title="Score", format=".2f")]
+        )
+
+        labels = alt.Chart(chart_df).mark_text(
+            dy=-18, color="#ffffff", fontSize=12, fontWeight="bold"
+        ).encode(
+            x=alt.X("Plan:N", sort=plan_order),
+            y=alt.Y("Score:Q", scale=y_scale),
+            text=alt.Text("Score:Q", format=".1f")
+        )
+
+        final_chart = (baseline + line + points + labels).properties(
+            height=320,
+            background="transparent"
+        ).configure_view(strokeWidth=0).configure_axis(grid=True)
+
+        st.altair_chart(final_chart, use_container_width=True)
 
         st.caption(
-            "Estimated score improvement based on simulated behavioral changes."
+            f"Dashed line marks your current score ({chart_scores[0]:.1f}). "
+            "Hover any point for the exact predicted value."
         )
 
+        st.markdown('<div style="border-top: 1px solid rgba(255,255,255,0.08); margin: 24px 0;"></div>', unsafe_allow_html=True)
+
+        # ── WHAT-IF EXPLORER — live single-feature simulation ───────────────
+        st.subheader("🔬 What-If Explorer")
+        st.caption("Drag a single factor to see its real-time effect on your predicted score — independent of the plans above.")
+
+        WHAT_IF_FEATURES = {
+            "Hours_Studied":               ("Study Hours", 0, 50),
+            "Sleep_Hours":                  ("Sleep Hours", 0, 12),
+            "Attendance":                   ("Attendance (%)", 0, 100),
+            "Stress_Level":                 ("Stress Level", 0, 10),
+            "Screen_Time":                  ("Screen Time", 0, 15),
+            "Tutoring_Sessions_Per_Week":   ("Tutoring Sessions", 0, 10),
+            "Exam_Anxiety_Score":           ("Exam Anxiety Score", 0, 10),
+        }
+
+        wf_col1, wf_col2 = st.columns([1, 2])
+
+        with wf_col1:
+            wf_feature = st.selectbox(
+                "Feature to test",
+                list(WHAT_IF_FEATURES.keys()),
+                format_func=lambda f: WHAT_IF_FEATURES[f][0],
+                key="whatif_feature_select"
+            )
+
+        wf_label, wf_lo, wf_hi = WHAT_IF_FEATURES[wf_feature]
+        wf_baseline_value = student[wf_feature]
+
+        with wf_col2:
+            # Keying the slider per-feature means each factor remembers its
+            # own position, and a freshly-selected feature starts from the
+            # student's actual baseline value rather than a stale leftover.
+            wf_value = st.slider(
+                f"Simulated {wf_label}",
+                min_value=wf_lo,
+                max_value=wf_hi,
+                value=int(wf_baseline_value),
+                key=f"whatif_slider_{wf_feature}"
+            )
+
+        whatif_result = simulate_change(student, wf_feature, wf_value, predict_students)
+
+        wf_m1, wf_m2 = st.columns(2)
+        with wf_m1:
+            st.metric(f"Baseline — {wf_label}: {wf_baseline_value}", f"{whatif_result['current_score']:.2f}")
+        with wf_m2:
+            st.metric(f"Simulated — {wf_label}: {wf_value}", f"{whatif_result['new_score']:.2f}",
+                      delta=f"{whatif_result['gain']:+}")
+            
 # =====================
 # METHODOLOGY
 # =====================
