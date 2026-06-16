@@ -478,9 +478,6 @@ if menu == "🏠 Home":
     """, unsafe_allow_html=True)
 
 # =====================
-# EDA DASHBOARD
-# =====================
-# =====================
 # EDA DASHBOARD  (drop-in replacement for the old static-image block)
 # =====================
 elif menu == "📊 EDA Dashboard":
@@ -520,23 +517,15 @@ elif menu == "📊 EDA Dashboard":
     st.markdown('<div style="border-top:1px solid rgba(255,255,255,0.08);margin:20px 0;"></div>',
                 unsafe_allow_html=True)
 
-    # ── optional custom path ───────────────────────────────────────────────────
-    with st.expander("⚙️  Custom dataset path (optional)"):
-        custom_path = st.text_input(
-            "CSV path",
-            placeholder="e.g. data/student_data.csv",
-            help="Leave blank to auto-detect from common paths."
-        )
-
     # ── load data ─────────────────────────────────────────────────────────────
     with st.spinner("Loading dataset…"):
-        df, target_col = load_dataset(custom_path if custom_path else None)
+        df, target_col = load_dataset()
 
     if df is None:
         st.error(
-            "**Dataset not found.** GradeOwl looked for the CSV in common paths "
-            "(`data/student_data.csv`, etc.) but couldn't find it. "
-            "Enter the correct path in the expander above."
+            "**Dataset not found.** GradeOwl expects the training CSV at "
+            "`data/student_performance_finalscore.csv` relative to the app's "
+            "working directory. Make sure the file exists at that path."
         )
         st.stop()
 

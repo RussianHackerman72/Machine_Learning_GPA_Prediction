@@ -64,17 +64,10 @@ CATEGORICAL_FEATURES = [
 # Common names the target column might have across Kaggle datasets
 TARGET_CANDIDATES = ["Exam_Score", "Final_Score", "Score", "exam_score", "final_score", "score"]
 
-# Common dataset paths
-DATASET_CANDIDATES = [
-    "data/student_data.csv",
-    "data/students.csv",
-    "data/dataset.csv",
-    "data/student_performance.csv",
-    "data/StudentPerformanceFactors.csv",
-    "data/student-performance.csv",
-    "student_data.csv",
-    "dataset.csv",
-]
+# Single source of truth: the dataset used to train the deployed model.
+# Path is relative to the app's working directory (same convention as
+# predictor.py's "models/best_xgboost_model.pkl").
+DATASET_PATH = "data/student_performance_finalscore.csv"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -114,26 +107,26 @@ def _gradient_palette(n: int) -> list[str]:
 # ─────────────────────────────────────────────────────────────────────────────
 
 @st.cache_data(show_spinner=False)
-def load_dataset(custom_path: Optional[str] = None) -> tuple[Optional[pd.DataFrame], Optional[str]]:
+def load_dataset() -> tuple[Optional[pd.DataFrame], Optional[str]]:
     """
-    Try to load the training dataset.
-    Returns (dataframe, target_column) or (None, None) if not found.
+    Load the project's single training dataset from DATASET_PATH.
+    Returns (dataframe, target_column) or (None, None) if the file is
+    missing or no target column could be detected.
     """
-    candidates = ([custom_path] if custom_path else []) + DATASET_CANDIDATES
+    try:
+        df = pd.read_csv(DATASET_PATH)
+    except FileNotFoundError:
+        return None, None
 
-    for path in candidates:
-        try:
-            df = pd.read_csv(path)
-            # detect target column
-            for col in TARGET_CANDIDATES:
-                if col in df.columns:
-                    return df, col
-            # fallback: last numeric column
-            numeric_cols = df.select_dtypes(include="number").columns.tolist()
-            if numeric_cols:
-                return df, numeric_cols[-1]
-        except (FileNotFoundError, Exception):
-            continue
+    for col in TARGET_CANDIDATES:
+        if col in df.columns:
+            return df, col
+
+    # fallback: last numeric column
+    numeric_cols = df.select_dtypes(include="number").columns.tolist()
+    if numeric_cols:
+        return df, numeric_cols[-1]
+
     return None, None
 
 
