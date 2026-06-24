@@ -4,8 +4,7 @@ import pandas as pd
 with open("models/best_xgboost_model.pkl", "rb") as f:
     model = pickle.load(f)
 
-with open("models/model_features.pkl", "rb") as f:
-    model_features = pickle.load(f)
+model_features = model.get_booster().feature_names 
 
 def createEngineeredFeatures(df):
     
