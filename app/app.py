@@ -732,6 +732,11 @@ elif menu == "🧠 Prediction":
             ["Female", "Male", "Non-Binary"]
         )
 
+        diet = st.selectbox(
+            "Diet Quality",
+            ["Good", "Average", "Poor"]
+        )
+
     st.markdown('<div style="border-top: 1px solid rgba(255,255,255,0.08); margin: 24px 0;"></div>', unsafe_allow_html=True)
 
     # ── session state setup ────────────────────────────────────────────────
@@ -760,7 +765,7 @@ elif menu == "🧠 Prediction":
 
             "Part_Time_Job": "No",
             "Study_Method": "Online",
-            "Diet_Quality": "Good",
+            "Diet_Quality": diet,
             "Internet_Quality": "Good",
             "Extracurricular": "No",
             "Family_Income_Level": "Medium"
@@ -930,7 +935,7 @@ elif menu == "🧠 Prediction":
         st.subheader("🔬 What-If Explorer")
         st.caption("Drag a single factor to see its real-time effect on your predicted score — independent of the plans above.")
 
-        WHAT_IF_FEATURES = {
+        WHAT_IF_NUMERIC = {
             "Hours_Studied":               ("Study Hours", 0, 50),
             "Sleep_Hours":                  ("Sleep Hours", 0, 12),
             "Attendance":                   ("Attendance (%)", 0, 100),
@@ -940,30 +945,46 @@ elif menu == "🧠 Prediction":
             "Exam_Anxiety_Score":           ("Exam Anxiety Score", 0, 10),
         }
 
+        WHAT_IF_CATEGORICAL = {
+            "Diet_Quality": ("Diet Quality", ["Good", "Average", "Poor"]),
+        }
+
+        ALL_WHAT_IF = {**WHAT_IF_NUMERIC, **WHAT_IF_CATEGORICAL}
+
         wf_col1, wf_col2 = st.columns([1, 2])
 
         with wf_col1:
             wf_feature = st.selectbox(
                 "Feature to test",
-                list(WHAT_IF_FEATURES.keys()),
-                format_func=lambda f: WHAT_IF_FEATURES[f][0],
+                list(ALL_WHAT_IF.keys()),
+                format_func=lambda f: ALL_WHAT_IF[f][0],
                 key="whatif_feature_select"
             )
 
-        wf_label, wf_lo, wf_hi = WHAT_IF_FEATURES[wf_feature]
+        # wf_label, wf_lo, wf_hi = WHAT_IF_FEATURES[wf_feature]
         wf_baseline_value = student[wf_feature]
 
         with wf_col2:
-            # Keying the slider per-feature means each factor remembers its
-            # own position, and a freshly-selected feature starts from the
-            # student's actual baseline value rather than a stale leftover.
-            wf_value = st.slider(
-                f"Simulated {wf_label}",
-                min_value=wf_lo,
-                max_value=wf_hi,
-                value=int(wf_baseline_value),
-                key=f"whatif_slider_{wf_feature}"
-            )
+            if wf_feature in WHAT_IF_NUMERIC:
+                wf_label, wf_lo, wf_hi = WHAT_IF_NUMERIC[wf_feature]
+                # Key per-feature so each one remembers its own position and
+                # a freshly-selected feature starts at the student's actual value.
+                wf_value = st.slider(
+                    f"Simulated {wf_label}",
+                    min_value=wf_lo,
+                    max_value=wf_hi,
+                    value=int(wf_baseline_value),
+                    key=f"whatif_slider_{wf_feature}"
+                )
+            else:
+                wf_label, wf_options = WHAT_IF_CATEGORICAL[wf_feature]
+                default_idx = wf_options.index(wf_baseline_value) if wf_baseline_value in wf_options else 0
+                wf_value = st.selectbox(
+                    f"Simulated {wf_label}",
+                    wf_options,
+                    index=default_idx,
+                    key=f"whatif_select_{wf_feature}"
+                )
 
         whatif_result = simulate_change(student, wf_feature, wf_value, predict_students)
 
