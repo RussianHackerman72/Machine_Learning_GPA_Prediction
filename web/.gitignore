@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+
+# Parity-check artefacts (see README: npm run verify-parity)
+dist-parity/
+parity-input.json
+parity-runner.js
+
+# The repo root's Python .gitignore excludes any directory named lib/, which
+# would silently drop src/lib — the model inference code this app is built on.
+# Re-include it here; nested .gitignore rules win for paths under web/.
+!src/lib/
